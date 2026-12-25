@@ -193,7 +193,8 @@ jobs:
           # automatically.
           cat > "${CFG}/release.config.cjs" <<'EOF'
           const ref = process.env.GITHUB_REF_NAME || "";
-          const line = ref.startsWith("hotfix/") ? [{ name: ref, prerelease: "hotfix", channel: "hotfix" }] : [];
+          // Any other hotfix/<name> is no line and releases nothing: it would take the line's numbers.
+          const line = /^hotfix\/\d+\.\d+\.x$/.test(ref) ? [{ name: ref, prerelease: "hotfix", channel: "hotfix" }] : [];
 
           module.exports = {
             branches: [

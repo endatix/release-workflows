@@ -135,6 +135,11 @@ two_lines() {
   check "main with two lines" 0.11.0-canary.1 "$(build main)"
   commit hotfix/0.10.x "fix: b"
   check "the second line" 0.10.1-hotfix.1 "$(build hotfix/0.10.x)"
+  cut_line hotfix/login hotfix/0.10.x
+  commit hotfix/login "fix: c"
+  check "a hotfix/<name> branch is no line" none "$(build hotfix/login)"
+  commit hotfix/0.10.x "fix: d"
+  check "and leaves the line its number" 0.10.1-hotfix.2 "$(build hotfix/0.10.x)"
 }
 
 early_cut >"$work/early_cut.out" 2>&1 &

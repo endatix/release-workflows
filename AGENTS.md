@@ -107,6 +107,8 @@ config version always matches the workflow version.
   hotfix tag on one commit (a line cut at main's HEAD) it does not see the hotfix
   tag again and every later build on the line fails with "tag already exists".
   The analyzer therefore releases nothing when HEAD already has one.
+- **Only `hotfix/X.Y.x` is a line.** A push to any other `hotfix/<name>` releases
+  nothing; it would take the line's next number.
 - **Only the line being built is in the branches config.** Two branches with one
   prerelease id fail with `EPRERELEASEBRANCHES`, for main's canaries as well.
 - `tests/version-lines.test.sh` proves all of this offline, on the scripts as
