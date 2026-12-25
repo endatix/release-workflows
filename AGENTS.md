@@ -92,11 +92,29 @@ config version always matches the workflow version.
 ## Hotfix / maintenance mechanics
 
 - Convention: **one long-lived branch per line, named `hotfix/X.Y.x`** (cut
-  from the line's stable tag). The name is never parsed — all version math is
-  tag-reachability — but the convention keeps one branch per line and stays
-  truthful across repeated patches (`v0.8.1`, `v0.8.2`, … from one branch).
-- **Prerelease builds per push**: `canary.yml` treats `hotfix/*` as a second
-  prerelease lineage (`{ name: "hotfix/*", prerelease: "hotfix", channel:
+  from the line's stable tag, or from main before the line's next patch exists).
+  The line's own versions never come from the name: that math is
+  tag-reachability.
+- **main reads the name once**: when `origin/hotfix/X.Y.x` exists for the X.Y of
+  main's last release, the analyzer returns `minor`, so main builds
+  `X.(Y+1).0-canary.N`. Without it both would build the same version, and after a
+  release from the line main would go on below it (`v0.9.6` on the line is not
+  reachable from main, whose base stays `v0.9.5`). `minor` is safe to return on
+  every push: from `0.10.0-canary.1` semver's minor is `0.10.0` again. For the
+  same reason a line cut early for an `X.Y.0` does not move main.
+- **One prerelease build per commit.** semantic-release reads channel notes per
+  commit and gives every tag on it the first note's channel. With a canary and a
+  hotfix tag on one commit (a line cut at main's HEAD) it does not see the hotfix
+  tag again and every later build on the line fails with "tag already exists".
+  The analyzer therefore releases nothing when HEAD already has one.
+- **Only `hotfix/X.Y.x` is a line.** A push to any other `hotfix/<name>` releases
+  nothing; it would take the line's next number.
+- **Only the line being built is in the branches config.** Two branches with one
+  prerelease id fail with `EPRERELEASEBRANCHES`, for main's canaries as well.
+- `tests/version-lines.test.sh` proves all of this offline, on the scripts as
+  they are in the workflow files.
+- **Prerelease builds per push**: `canary.yml` treats the line as a second
+  prerelease lineage (`{ name: "hotfix/X.Y.x", prerelease: "hotfix", channel:
   "hotfix" }`); pushes publish `X.Y.Z-hotfix.N` with base = nearest stable
   reachable from the branch. The `-hotfix` identifier is deliberately distinct
   from `-canary`: on a shared base (newest-line hotfix) identical identifiers

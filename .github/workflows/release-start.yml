@@ -139,7 +139,7 @@ jobs:
             LINE_NOTE="current line — publishing will mark it the **Latest** release and move floating tags"
           else
             LATEST_FLAG="--latest=false"
-            LINE_NOTE="maintenance line (highest stable is ${HIGHEST}) — will NOT be marked Latest; floating tags will not move"
+            LINE_NOTE="maintenance line (highest stable is ${HIGHEST}) — floating tags will not move. On the publish form **untick \"Set as the latest release\"**: GitHub ticks it whatever the draft says"
           fi
 
           # --- generate aggregated notes (conventional commits since base) ---

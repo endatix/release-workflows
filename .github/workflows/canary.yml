@@ -7,6 +7,8 @@ name: CI Pipeline (reusable)
 #     version (prepare hook) and publishes vX.Y.Z-canary.N (main runs as a
 #     prerelease branch; N derived from existing tags: dense, collision-free,
 #     re-run on same HEAD is a no-op, resets after each stable release).
+#     While the line hotfix/X.Y.x exists for the minor main is on, main builds
+#     the next minor instead: vX.(Y+1).0-canary.N.
 #   • push to hotfix/X.Y.x → SAME flow on the maintenance line: publishes
 #     vX.Y.Z-hotfix.N prerelease builds (base = nearest stable reachable from
 #     the branch; the distinct -hotfix identifier cannot collide with main's
@@ -135,15 +137,45 @@ jobs:
           mkdir -p "$CFG"
 
           # Custom analyzeCommits: every push with new commits releases the next
-          # canary; zero new commits (re-run on same HEAD) releases nothing.
+          # canary or hotfix build; a commit that already has one releases nothing.
+          # main counts up the patch until the line hotfix/X.Y.x exists for the
+          # minor it is on; from then on X.Y belongs to the line and main moves to
+          # X.(Y+1).0, so the two never build the same version.
           cat > "${CFG}/analyze-commits.cjs" <<'EOF'
-          function analyzeCommits(pluginConfig, context) {
-            const { commits, logger } = context;
+          const { spawnSync } = require("node:child_process");
+
+          function git(cwd, args, okStatuses = [0]) {
+            const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+            if (!okStatuses.includes(r.status)) {
+              throw new Error(`git ${args.join(" ")} failed: ${r.stderr || r.error}`);
+            }
+            return r;
+          }
+
+          function analyzeCommits(pluginConfig, { branch, commits, cwd, lastRelease, logger }) {
             if (commits.length === 0) {
               logger.log("No new commits (re-run on same HEAD?) — no release");
               return null;
             }
-            logger.log("Canary: %d new commit(s) → patch prerelease", commits.length);
+            // A line is cut at a commit main already built. A second prerelease tag there
+            // makes semantic-release read one tag's channel note for both, and every later
+            // build on the line then fails on a tag that exists.
+            const built = git(cwd, ["tag", "--points-at", "HEAD", "-l", "v[0-9]*-canary.*", "v[0-9]*-hotfix.*"]);
+            if (built.stdout.trim()) {
+              logger.log("HEAD is already built as %s — no release", built.stdout.trim());
+              return null;
+            }
+            if (branch.name === "main" && lastRelease.version) {
+              const [major, minor] = lastRelease.version.split(".");
+              const line = `hotfix/${major}.${minor}.x`;
+              // The checkout fetched every branch (fetch-depth: 0). Status 1 is "no such branch".
+              const ref = git(cwd, ["show-ref", "--verify", "--quiet", `refs/remotes/origin/${line}`], [0, 1]);
+              if (ref.status === 0) {
+                logger.log("%s exists: main builds the next minor", line);
+                return "minor";
+              }
+            }
+            logger.log("%d new commit(s) → patch prerelease", commits.length);
             return "patch";
           }
           module.exports = { analyzeCommits };
@@ -152,16 +184,23 @@ jobs:
           # main as a PRERELEASE branch → semantic-release derives vX.Y.Z-canary.N
           # from existing tags; hotfix/* branches do the same with the -hotfix
           # identifier (base = nearest stable reachable from the branch, so a
-          # hotfix line computes its own versions). The dormant `stable` branch
+          # hotfix line computes its own versions). Only the line being built is
+          # listed: semantic-release rejects two branches with one prerelease id,
+          # so listing hotfix/* fails every build, main's included, as soon as a
+          # second line exists. The dormant `stable` branch
           # only satisfies the ≥1-release-branch validation. Manually created
           # stable tags (from the release-start flow) are picked up from git
           # automatically.
           cat > "${CFG}/release.config.cjs" <<'EOF'
+          const ref = process.env.GITHUB_REF_NAME || "";
+          // Any other hotfix/<name> is no line and releases nothing: it would take the line's numbers.
+          const line = /^hotfix\/\d+\.\d+\.x$/.test(ref) ? [{ name: ref, prerelease: "hotfix", channel: "hotfix" }] : [];
+
           module.exports = {
             branches: [
               "stable",
               { name: "main", prerelease: "canary", channel: "canary" },
-              { name: "hotfix/*", prerelease: "hotfix", channel: "hotfix" },
+              ...line,
             ],
             plugins: [
               `${__dirname}/analyze-commits.cjs`,

@@ -311,10 +311,16 @@ Rules that keep this safe:
   main, or it regresses in the next release.
 - **One hotfix branch per line** (the `X.Y.x` name makes this natural). Two
   branches on the same line would race for the same `-hotfix.N` numbers.
-- **Main's numbering is untouched by all of this.** Canaries and stables from
-  main always select the highest reachable release; hotfix tags on the side
-  line sort lower (or aren't reachable at all under squash-merge) and are
-  simply never selected.
+- **Cutting the line moves `main` to the next minor.** While `hotfix/0.9.x`
+  exists, 0.9 belongs to it: main's next build is `0.10.0-canary.1`, and the
+  next stable from main is a minor (`0.10.0`). Nothing else has to be merged or
+  configured on the day.
+- **A line can be cut before its patch exists.** Cut `hotfix/0.9.x` from `main`
+  after the last 0.9.6 change, at the commit of the newest canary: *Start Hotfix
+  Release* then drafts `v0.9.6` from the line. The cut itself builds nothing,
+  the first fix on the line builds `0.9.6-hotfix.1`. Do not cut it from a commit
+  that already has a `0.10.0` canary, and do not cut a line early for an `X.Y.0`:
+  cut that one from its stable tag.
 - Delete the branch only when the line goes out of support. If it was deleted
   early, recreate it from the line's newest tag:
   `git checkout -b hotfix/0.8.x v0.8.1` — tags are the durable anchors.
